@@ -255,15 +255,8 @@ public class Command_CopyUrls : AppMetadataCommandBase
 
                 await Http.PatchAsync(
                     $"/v1/appStoreVersionLocalizations/{versionId}",
-                    AscHttp.BodyWithAttributes("appStoreVersionLocalizations", versionId, new JsonObject
-                    {
-                        ["description"] = (string?)version["attributes"]?["description"],
-                        ["keywords"] = (string?)version["attributes"]?["keywords"],
-                        ["marketingUrl"] = marketing ?? (string?)version["attributes"]?["marketingUrl"],
-                        ["promotionalText"] = (string?)version["attributes"]?["promotionalText"],
-                        ["supportUrl"] = support ?? (string?)version["attributes"]?["supportUrl"],
-                        ["whatsNew"] = (string?)version["attributes"]?["whatsNew"],
-                    })
+                    AscHttp.BodyWithAttributes("appStoreVersionLocalizations", versionId,
+                        BuildVersionAttributes(version, marketingUrl: marketing, supportUrl: support))
                 );
 
                 if (support is not null) updated.Add($"{locale} {SupportField}");

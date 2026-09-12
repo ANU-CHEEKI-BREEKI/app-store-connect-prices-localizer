@@ -248,15 +248,17 @@ public abstract class AppMetadataCommandBase : CommandBase
         string? description = null,
         string? keywords = null,
         string? promotionalText = null,
-        string? whatsNew = null)
+        string? whatsNew = null,
+        string? marketingUrl = null,
+        string? supportUrl = null)
     {
         var attributes = new JsonObject
         {
             ["description"] = description ?? (string?)current["attributes"]?["description"],
             ["keywords"] = keywords ?? (string?)current["attributes"]?["keywords"],
-            ["marketingUrl"] = (string?)current["attributes"]?["marketingUrl"],
+            ["marketingUrl"] = marketingUrl ?? (string?)current["attributes"]?["marketingUrl"],
             ["promotionalText"] = promotionalText ?? (string?)current["attributes"]?["promotionalText"],
-            ["supportUrl"] = (string?)current["attributes"]?["supportUrl"],
+            ["supportUrl"] = supportUrl ?? (string?)current["attributes"]?["supportUrl"],
         };
 
         // the first version of an app has no 'What's New' and App Store Connect rejects the whole
