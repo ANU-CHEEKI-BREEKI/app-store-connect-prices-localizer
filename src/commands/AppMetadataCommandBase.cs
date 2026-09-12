@@ -249,15 +249,25 @@ public abstract class AppMetadataCommandBase : CommandBase
         string? keywords = null,
         string? promotionalText = null,
         string? whatsNew = null)
-        => new()
+    {
+        var attributes = new JsonObject
         {
             ["description"] = description ?? (string?)current["attributes"]?["description"],
             ["keywords"] = keywords ?? (string?)current["attributes"]?["keywords"],
             ["marketingUrl"] = (string?)current["attributes"]?["marketingUrl"],
             ["promotionalText"] = promotionalText ?? (string?)current["attributes"]?["promotionalText"],
             ["supportUrl"] = (string?)current["attributes"]?["supportUrl"],
-            ["whatsNew"] = whatsNew ?? (string?)current["attributes"]?["whatsNew"],
         };
+
+        // the first version of an app has no 'What's New' and App Store Connect rejects the whole
+        // patch with 'Attribute whatsNew cannot be edited at this time' when the key is present at
+        // all, even carrying the null it already holds
+        var resolvedWhatsNew = whatsNew ?? (string?)current["attributes"]?["whatsNew"];
+        if (!string.IsNullOrEmpty(resolvedWhatsNew))
+            attributes["whatsNew"] = resolvedWhatsNew;
+
+        return attributes;
+    }
 
     /// <summary>same as <see cref="BuildVersionAttributes"/>, for the App Information page</summary>
     protected static JsonObject BuildAppInfoAttributes(
