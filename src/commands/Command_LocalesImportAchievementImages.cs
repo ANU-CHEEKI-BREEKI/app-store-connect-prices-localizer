@@ -121,7 +121,7 @@ public class Command_LocalesImportAchievementImages : AchievementImagesCommandBa
 
             foreach (var item in work)
             {
-                Console.WriteLine($"      {item.Achievement.VendorIdentifier}: {item.Targets.Count} language(s)");
+                Console.WriteLine($"      {item.Achievement.VendorIdentifier}: {item.Targets.Count} language(s){(AscHttp.HourRemaining is { } left ? $", hourly quota left {left}" : "")}");
 
                 foreach (var target in item.Targets)
                 {
@@ -265,8 +265,11 @@ public class Command_LocalesImportAchievementImages : AchievementImagesCommandBa
     {
         var current = achievement.ImageOf(localization)?["attributes"];
 
+        var state = (string?)current?["assetDeliveryState"]?["state"];
+
         return string.Equals((string?)current?["fileName"], image.UploadName, StringComparison.Ordinal)
-            && (long?)current?["fileSize"] == image.Bytes.Length;
+            && (long?)current?["fileSize"] == image.Bytes.Length
+            && state is not ("AWAITING_UPLOAD" or "FAILED");
     }
 
     private void PrintPlan(List<Planned> plan, int missing)
