@@ -26,9 +26,11 @@ public class Command_Locales : CommandBase
 
             ("export", "achievements") => new Command_LocalesExportAchievements(),
             ("export", "iaps") => new Command_LocalesExportIaps(),
+            ("export", "achievement-images") => new Command_LocalesExportAchievementImages(),
 
             ("import", "achievements") => new Command_LocalesImportAchievements(),
             ("import", "iaps") => new Command_LocalesImportIaps(),
+            ("import", "achievement-images") => new Command_LocalesImportAchievementImages(),
 
             ("sync", "achievement-images") => new Command_LocalesSyncAchievementImages(),
 
@@ -68,8 +70,10 @@ public class Command_Locales : CommandBase
         Console.WriteLine("locales [list]");
         Console.WriteLine("locales export achievements [options]");
         Console.WriteLine("locales export iaps [options]");
+        Console.WriteLine("locales export achievement-images [options]");
         Console.WriteLine("locales import achievements [options]");
         Console.WriteLine("locales import iaps [options]");
+        Console.WriteLine("locales import achievement-images [options]");
         Console.WriteLine("locales sync achievement-images [options]");
         Console.WriteLine("locales submit [options]");
         Console.WriteLine("locales prune --keep <locales> [options]");
@@ -88,8 +92,10 @@ public class Command_Locales : CommandBase
         CommandLinesUtils.PrintOption("list", "Show which languages the achievements, the In-App Purchases and the store page have, and what is missing from where. This is the default when no subcommand is given.");
         CommandLinesUtils.PrintOption("export achievements", "Write every Game Center achievement title and both descriptions into a translatable csv.");
         CommandLinesUtils.PrintOption("export iaps", "Write every In-App Purchase display name and description into a translatable csv.");
+        CommandLinesUtils.PrintOption("export achievement-images", "Download the image of every achievement into one folder, '<vendor_identifier>.png' each.");
         CommandLinesUtils.PrintOption("import achievements", "Write a translated achievements csv back, giving every new language the image of the primary one.");
         CommandLinesUtils.PrintOption("import iaps", "Write a translated products csv back into the In-App Purchase localizations. Prices are never part of the request.");
+        CommandLinesUtils.PrintOption("import achievement-images", "Upload '<vendor_identifier>.png' to every language of each achievement, replacing the image it has.");
         CommandLinesUtils.PrintOption("sync achievement-images", "Give every achievement localization the image of the primary language, without touching any text.");
         CommandLinesUtils.PrintOption("prune", "Delete achievement and In-App Purchase localizations, keeping only the languages named by --keep. Prints the plan and writes nothing unless --confirm is given.");
         CommandLinesUtils.PrintOption("submit", "Send everything that is waiting to App Store Connect review: In-App Purchases, achievements, the app store version.");
@@ -107,6 +113,7 @@ public class Command_Locales : CommandBase
         CommandLinesUtils.PrintDescription("locales import achievements -n             # what the csv would change, sent nowhere", 4);
         CommandLinesUtils.PrintDescription("locales import iaps --submit               # the translated names go live", 4);
         CommandLinesUtils.PrintDescription("locales submit -n                          # what is waiting for review", 4);
+        CommandLinesUtils.PrintDescription("locales import achievement-images -n       # which languages would get a new image, sent nowhere", 4);
         CommandLinesUtils.PrintDescription("locales prune --keep en-US                 # what a rollback to english only would delete", 4);
     }
 

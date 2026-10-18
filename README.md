@@ -552,6 +552,8 @@ one *language* to the others, within the same version.
     locales import achievements        # the translated csv back in
     locales import iaps
     locales sync achievement-images    # give every language the primary language's image
+    locales export achievement-images  # every achievement image into one folder
+    locales import achievement-images  # redrawn images to every language of each achievement
     locales submit                     # send what is waiting to review
 
 `export-metadata` covers the store page. **Nothing covers the rest.** Game Center achievements and
@@ -669,6 +671,37 @@ since been redrawn. The source is `DefaultLocale`, or `--from <locale>`.
 There is no api for pointing two languages at one image and none for copying one, so the bytes are
 downloaded once per achievement and uploaded to each language.
 
+#### Redrawn achievement images: `export` / `import achievement-images`
+
+    dotnet run -- locales export achievement-images      # every image into ./achievement-images
+    # redraw the ones you want, keep the file names
+    dotnet run -- locales import achievement-images -n   # check the files, list every language, sent nowhere
+    dotnet run -- locales import achievement-images      # every language of each achievement gets the new one
+
+One file per achievement, `<vendor_identifier>.png`, because one picture serves every language. The export
+takes the image of `DefaultLocale` (or `--from`) at the asset's own size, as png, and writes an `images.csv`
+next to the files: which language it came from, the uploaded file name, how many languages carry an image.
+
+The import **replaces the image of every language** of each achievement that has a file:
+
+- every file is checked before anything is sent, and one bad file refuses the whole run: png or jpeg with
+  the matching extension, exactly **1024x1024**, **RGB**, at least **72 ppi** where the file states it, one
+  file per achievement and **no two identical images**. Transparency is allowed with a warning - App Store
+  Connect has accepted transparent pngs before
+- a language holds one image, and creating a second one answers `409`, so the old image is deleted first.
+  The first `409` of a run proves it, after that every language is delete-then-upload
+- a file goes up as `<vendor_identifier>-<hash>.png`, so a language that already carries that name and
+  size is skipped. A run that failed halfway sends only the rest when run again
+- after the uploads every touched achievement is **read back**, and a language that does not show the new
+  image is named
+- `--achievement <id,id>` and `--locales uk,de-DE` narrow a run; an achievement with no file keeps its images
+
+**A language of a live achievement shows its new image at once, without review**, the same as its text. No
+achievement version is created and nothing is submitted. About 3 requests per language: 70 achievements
+in 33 languages take a good part of an hour's request quota, the client waits out the `429`s on its own.
+
+`--dir` moves the folder (`achievement-images` next to `config.json` by default).
+
 #### Submitting
 
 Nothing goes to review on its own. You normally import a few times before the text is right, and
@@ -735,6 +768,8 @@ Both imports also take `--submit`, which sends exactly what that run changed.
 - 
 
     locales sync achievement-images [--from <locale>] [--overwrite] [-n] [-v]
+    locales export achievement-images [--dir <path>] [--from <locale>] [--achievement <id[,id...]>] [-v]
+    locales import achievement-images [--dir <path>] [--achievement <id[,id...]>] [--locales <code[,code...]>] [-n] [-v]
     locales submit [--iaps] [--texts] [--achievements] [--app] [--iap <id[,id...]>] [-n] [-v]
 
 ---
