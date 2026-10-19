@@ -1,3 +1,5 @@
+using static ImageFile;
+
 public class Command_LocalesExportAchievementImages : AchievementImagesCommandBase
 {
     public override string Name => "locales export achievement-images";

@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using static ImageFile;
 
 public class Command_LocalesImportAchievementImages : AchievementImagesCommandBase
 {
