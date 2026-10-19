@@ -304,8 +304,8 @@ picture per product into App Store Connect is the step `import-iap-screenshots` 
   is given. A product holds one review screenshot, so `--replace` deletes the old one right before the
   upload. Products waiting for or in review take no changes and are skipped
 - the same picture under several names is fine, review screenshots may repeat
-- a file goes up as `<product_id>-<hash>.png`, so a product that already has that exact file is skipped
-  and a run that failed halfway sends only the rest when run again
+- a product whose screenshot has the md5 checksum and size of its file is skipped (App Store Connect keeps
+  both, the file name it renames to `SOURCE`), so a run that failed halfway sends only the rest when run again
 - Apple checks every image after the upload; the command waits for the verdict and prints the reason of
   every refusal. Apple publishes no size rule for these screenshots, so its verdict is the check. A
   landscape iPhone screenshot (2436x1125) has been accepted
