@@ -288,6 +288,32 @@ An id that matches nothing is reported, so a typo does not look like a clean run
 Products are created as **available in all countries and regions**, with `en-US` localization by default.
 Rerunning the command is safe: products that already exist are skipped and their prices are left alone.
 
+### Review screenshots of the products
+
+A product without a review screenshot stays at `Missing Metadata` and can not be submitted. Dragging one
+picture per product into App Store Connect is the step `import-iap-screenshots` takes over:
+
+    dotnet run -- import-iap-screenshots                  # empty folder: lists the products that have none
+    # put one picture per product into ./iap-screenshots, named after the product
+    dotnet run -- import-iap-screenshots -n               # check the files, print the plan, sent nowhere
+    dotnet run -- import-iap-screenshots                  # upload
+
+- a file is named after its product: the full id (`com.YourCompany.YourGame.crystals_1.png`) or the part
+  after the last dot (`crystals_1.png`) when exactly one product ends with it. png or jpeg
+- a product that has no screenshot gets one; a product that already has one keeps it unless `--replace`
+  is given. A product holds one review screenshot, so `--replace` deletes the old one right before the
+  upload. Products waiting for or in review take no changes and are skipped
+- the same picture under several names is fine, review screenshots may repeat
+- a file goes up as `<product_id>-<hash>.png`, so a product that already has that exact file is skipped
+  and a run that failed halfway sends only the rest when run again
+- Apple checks every image after the upload; the command waits for the verdict and prints the reason of
+  every refusal. Apple publishes no size rule for these screenshots, so its verdict is the check. A
+  landscape iPhone screenshot (2436x1125) has been accepted
+- every run ends with the products that still have no review screenshot
+
+`--dir` (or a positional path) moves the folder, `--iap <id,id>` narrows a run. The screenshot is seen by
+App Review only, nothing is submitted.
+
 ---
 
 ### Localizing the app store page
