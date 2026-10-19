@@ -37,14 +37,14 @@ public class Command_ImportIapScreenshots : LocalesCommandBase
         public required string Key { get; init; }
         public required string Path { get; init; }
         public required byte[] Bytes { get; init; }
-        public required string Sha256 { get; init; }
+        public required string Checksum { get; init; }
         public ImageInfo? Info { get; set; }
 
         public string FileName => System.IO.Path.GetFileName(Path);
         public string Size => Info is null ? "?" : $"{Info.Width}x{Info.Height}";
 
         public string UploadNameFor(Product product)
-            => $"{product.ProductId}-{Sha256[..8]}{System.IO.Path.GetExtension(Path).ToLowerInvariant()}";
+            => $"{product.ProductId}{System.IO.Path.GetExtension(Path).ToLowerInvariant()}";
     }
 
     private enum Step { Upload, Replace, Keep, Same, Locked }
@@ -71,7 +71,7 @@ public class Command_ImportIapScreenshots : LocalesCommandBase
         CommandLinesUtils.PrintDescription("A file is matched to a product by its name without the extension: the full product id ('com.example.game.gems_1.png'), or the part after its last dot ('gems_1.png') when exactly one product ends with it. A file that fits no product is skipped with a warning, a file that fits several refuses the run.");
         CommandLinesUtils.PrintDescription("Checked before anything is sent, and the whole run refused on any failure: png or jpeg with the matching extension, one file per product. The same picture under several names is fine, review screenshots may repeat.");
         CommandLinesUtils.PrintDescription("A product with no screenshot gets one. A product that already has a screenshot keeps it, unless '--replace' is given: a product holds one review screenshot, so the old one is deleted right before the new one goes up. Products waiting for or in review take no changes and are skipped.");
-        CommandLinesUtils.PrintDescription("A file goes up as '<product_id>-<hash>.png', so a product whose screenshot already carries that name and size is skipped: re-running after a partial failure sends only what is missing.");
+        CommandLinesUtils.PrintDescription("A product whose screenshot has the md5 checksum and size of its file is skipped, App Store Connect keeps both: re-running after a partial failure sends only what is missing.");
         CommandLinesUtils.PrintDescription($"Apple checks every image after the upload. The command waits for that verdict (up to {VerdictChecks * VerdictPause.TotalSeconds:0}s) and prints Apple's reason for every image it refused.");
         CommandLinesUtils.PrintDescription("The screenshot is for App Review only, players never see it. Nothing here submits a product for review.");
         CommandLinesUtils.PrintDescription("Every run ends with the products that still have no review screenshot. With an empty or missing folder that list is all the command prints.");
@@ -227,7 +227,7 @@ public class Command_ImportIapScreenshots : LocalesCommandBase
                 Key = Path.GetFileNameWithoutExtension(file),
                 Path = file,
                 Bytes = bytes,
-                Sha256 = Sha256Of(bytes),
+                Checksum = AscUpload.Checksum(bytes),
             });
         }
 
@@ -368,7 +368,7 @@ public class Command_ImportIapScreenshots : LocalesCommandBase
 
     private static bool HasImage(Product product, LocalImage image)
         => product.HasUsableScreenshot
-            && string.Equals(product.ScreenshotName, image.UploadNameFor(product), StringComparison.Ordinal)
+            && string.Equals((string?)product.Screenshot?["attributes"]?["sourceFileChecksum"], image.Checksum, StringComparison.OrdinalIgnoreCase)
             && (long?)product.Screenshot?["attributes"]?["fileSize"] == image.Bytes.Length;
 
     private void PrintPlan(List<Planned> plan, int withoutImage)
