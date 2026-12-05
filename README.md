@@ -580,6 +580,8 @@ one *language* to the others, within the same version.
     locales sync achievement-images    # give every language the primary language's image
     locales export achievement-images  # every achievement image into one folder
     locales import achievement-images  # redrawn images to every language of each achievement
+    locales export events              # In-App Event texts out to a csv
+    locales import events              # the translated csv back in, images copied, nothing reviewed
     locales submit                     # send what is waiting to review
 
 `export-metadata` covers the store page. **Nothing covers the rest.** Game Center achievements and
@@ -728,6 +730,25 @@ in 33 languages take a good part of an hour's request quota, the client waits ou
 
 `--dir` moves the folder (`achievement-images` next to `config.json` by default).
 
+#### In-App Events: `export` / `import events`
+
+    dotnet run -- locales export events               # every event's texts out to EventTranslations.csv
+    # translate the csv
+    dotnet run -- locales import events -n            # what would change, sent nowhere
+    dotnet run -- locales import events               # the languages, created or updated
+
+Three rows per event, `<event_id>.name`, `<event_id>.short_description` and `<event_id>.long_description`,
+one column per language. The event id is the `eventid` of the event url in App Store Connect. The limits
+are **30**, **50** and **120** characters; the whole table is checked before the first write, as everywhere
+else here.
+
+An event keeps its images **per language**, so a language created through the api starts with none. The
+import gives every language that lacks the event card or the details page image the one of the event's
+primary language. Videos are not copied. `--no-media` leaves the images alone.
+
+**Nothing goes to review.** An event is submitted from its own page in App Store Connect, and the import
+never touches that. `--event <id|reference name>` limits both commands to some events.
+
 #### Submitting
 
 Nothing goes to review on its own. You normally import a few times before the text is right, and
@@ -797,6 +818,11 @@ Both imports also take `--submit`, which sends exactly what that run changed.
     locales export achievement-images [--dir <path>] [--from <locale>] [--achievement <id[,id...]>] [-v]
     locales import achievement-images [--dir <path>] [--achievement <id[,id...]>] [--locales <code[,code...]>] [-n] [-v]
     locales submit [--iaps] [--texts] [--achievements] [--app] [--iap <id[,id...]>] [-n] [-v]
+
+- 
+
+    locales export events [--csv <path>] [--all-locales] [--locales <code[,code...]>] [--event <id|reference name[,...]>] [-v]
+    locales import events [--csv <path>] [--event <id|reference name[,...]>] [--locales <code[,code...]>] [--force] [--no-create] [--no-media] [-n] [-v]
 
 ---
 

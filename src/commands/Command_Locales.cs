@@ -27,9 +27,11 @@ public class Command_Locales : CommandBase
             ("export", "achievements") => new Command_LocalesExportAchievements(),
             ("export", "iaps") => new Command_LocalesExportIaps(),
             ("export", "achievement-images") => new Command_LocalesExportAchievementImages(),
+            ("export", "events") => new Command_LocalesExportEvents(),
 
             ("import", "achievements") => new Command_LocalesImportAchievements(),
             ("import", "iaps") => new Command_LocalesImportIaps(),
+            ("import", "events") => new Command_LocalesImportEvents(),
             ("import", "achievement-images") => new Command_LocalesImportAchievementImages(),
 
             ("sync", "achievement-images") => new Command_LocalesSyncAchievementImages(),
@@ -71,8 +73,10 @@ public class Command_Locales : CommandBase
         Console.WriteLine("locales export achievements [options]");
         Console.WriteLine("locales export iaps [options]");
         Console.WriteLine("locales export achievement-images [options]");
+        Console.WriteLine("locales export events [options]");
         Console.WriteLine("locales import achievements [options]");
         Console.WriteLine("locales import iaps [options]");
+        Console.WriteLine("locales import events [options]");
         Console.WriteLine("locales import achievement-images [options]");
         Console.WriteLine("locales sync achievement-images [options]");
         Console.WriteLine("locales submit [options]");
@@ -93,6 +97,8 @@ public class Command_Locales : CommandBase
         CommandLinesUtils.PrintOption("export achievements", "Write every Game Center achievement title and both descriptions into a translatable csv.");
         CommandLinesUtils.PrintOption("export iaps", "Write every In-App Purchase display name and description into a translatable csv.");
         CommandLinesUtils.PrintOption("export achievement-images", "Download the image of every achievement into one folder, '<vendor_identifier>.png' each.");
+        CommandLinesUtils.PrintOption("export events", "Write the name, short and long description of every In-App Event into a translatable csv.");
+        CommandLinesUtils.PrintOption("import events", "Write a translated events csv back, giving every language the images of the primary one. Nothing goes to review.");
         CommandLinesUtils.PrintOption("import achievements", "Write a translated achievements csv back, giving every new language the image of the primary one.");
         CommandLinesUtils.PrintOption("import iaps", "Write a translated products csv back into the In-App Purchase localizations. Prices are never part of the request.");
         CommandLinesUtils.PrintOption("import achievement-images", "Upload '<vendor_identifier>.png' to every language of each achievement, replacing the image it has.");
