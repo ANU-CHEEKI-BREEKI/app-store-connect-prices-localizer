@@ -14,6 +14,8 @@ public class IapPriceSetup
 
     /// <summary>points already resolved for a territory; SetPrices uses them without a search</summary>
     public Dictionary<string, JsonNode> CandidatePoints = new(StringComparer.Ordinal);
+
+    public HashSet<string> AutoTerritories = new(StringComparer.Ordinal);
 }
 
 public class PricePerTerritory : Dictionary<string, double> { }
@@ -176,6 +178,10 @@ public class Command_Restore : CommandBase
         {
             // already set base price
             if (territory.Key == iapSettings.BaseTerritoryCode)
+                continue;
+
+            // left out of the manual prices so apple keeps equalizing it after every currency or tax change
+            if (iapSettings.AutoTerritories.Contains(territory.Key))
                 continue;
 
             if (verbose)

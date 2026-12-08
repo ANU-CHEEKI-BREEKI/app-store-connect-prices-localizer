@@ -81,6 +81,11 @@ This is the price you can also set manually in the App Store Connect by clicking
 - Then, the program multiplies the local prices by the corresponding multipliers from the `localized-prices-template.json` file.
 - Then, 0.01 is subtracted from the price to make round prices like `10$` become `9.99$`.
 - Since Apple des not allow to set any price you want, program vill search closest available price point in the list provided by [App Store Connect API](https://developer.apple.com/documentation/appstoreconnectapi)
+- Territories whose multiplier is `1.0` are not written as manual prices: Apple equalizes them from the base price
+  and keeps re-equalizing them after every currency or tax change (Apple's own price updates skip manual prices).
+  Only territories with their own multiplier, or whose round price was moved to a `.99` one, get a manual price.
+- Every run writes the plan (product, territory, current, new, `manual` / `auto`) to `localize-plan.csv` next to the
+  product definitions csv; `-n` / `--dry-run` stops there and sends nothing.
 - Finally, the program uses the [App Store Connect API](https://developer.apple.com/documentation/appstoreconnectapi) to update the local prices for IAPs in your project on the App Store Connect.
 
 ---
@@ -147,7 +152,7 @@ profile, and finally `../config.json`.
 - 
 
 
-    localize [--products <path-to-product-definitions.csv>] [--localized-template <path-to-localized-template.json>] [--iap <id[,id...]>] [--parallel <n>] [-v] [-l]
+    localize [--products <path-to-product-definitions.csv>] [--localized-template <path-to-localized-template.json>] [--iap <id[,id...]>] [--parallel <n>] [--plan <path>] [-n|--dry-run] [-v] [-l]
 
 
     description:
