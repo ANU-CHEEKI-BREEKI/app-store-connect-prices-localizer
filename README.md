@@ -81,7 +81,33 @@ This is the price you can also set manually in the App Store Connect by clicking
 - Then, the program multiplies the local prices by the corresponding multipliers from the `localized-prices-template.json` file.
 - Then, 0.01 is subtracted from the price to make round prices like `10$` become `9.99$`.
 - Since Apple des not allow to set any price you want, program vill search closest available price point in the list provided by [App Store Connect API](https://developer.apple.com/documentation/appstoreconnectapi)
+- Territories whose multiplier is `1.0` are not written as manual prices: Apple equalizes them from the base price
+  and keeps re-equalizing them after every currency or tax change (Apple's own price updates skip manual prices).
+  Only territories with their own multiplier, or whose round price was moved to a `.99` one, get a manual price.
+- Every run writes the plan (product, territory, current, new, `manual` / `auto`) to `localize-plan.csv` next to the
+  product definitions csv; `-n` / `--dry-run` stops there and sends nothing.
 - Finally, the program uses the [App Store Connect API](https://developer.apple.com/documentation/appstoreconnectapi) to update the local prices for IAPs in your project on the App Store Connect.
+
+#### What changed in December 2026
+
+- **Multiplier `1.0` territories are left to Apple.** Before, `localize` wrote every territory as a manual price.
+  Apple never touches a manual price, so after Apple's own currency and tax updates (it re-priced Turkey, Egypt,
+  Colombia, Botswana and Rwanda on 2026-12-03) those territories kept the old local price. Now a territory with
+  multiplier `1.0` whose chosen price point is the same as Apple's equalized one is left out of the manual list,
+  and Apple keeps it up to date. Nothing changes in the prices themselves on the day of the switch.
+- **A plan before every write.** `localize` reads the current price of every product in every territory and
+  writes `localize-plan.csv`: `product_id, base_price, territory, currency, current, new, change_percent,
+  multiplier, mode` (`base`, `auto` = left to Apple, `manual`). With `-n` it stops there, so a price run can be
+  checked before anything reaches the store:
+
+        dotnet run -- localize -n
+        dotnet run -- localize -n --iap com.YourCompany.YourGame.pack_a
+        dotnet run -- localize
+
+- **The template.** 28 territories had a lower multiplier than the same country in the Google Play tool's
+  template, which made the App Store the cheaper store there. They were raised to the Google value (for example
+  `ARM` 0.45 -> 0.5, `MUS` 0.5 -> 0.65, `VEN` 0.3 -> 0.4). The App Store multiplier may be higher than Google's on
+  purpose (an iPhone owner can pay a bit more), never lower.
 
 ---
 
@@ -147,7 +173,7 @@ profile, and finally `../config.json`.
 - 
 
 
-    localize [--products <path-to-product-definitions.csv>] [--localized-template <path-to-localized-template.json>] [--iap <id[,id...]>] [--parallel <n>] [-v] [-l]
+    localize [--products <path-to-product-definitions.csv>] [--localized-template <path-to-localized-template.json>] [--iap <id[,id...]>] [--parallel <n>] [--plan <path>] [-n|--dry-run] [-v] [-l]
 
 
     description:

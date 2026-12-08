@@ -8,6 +8,7 @@ public class Command_Localize : CommandBase
         try
         {
             var v = Args.HasFlag("-v");
+            var dryRun = Args.HasFlag("-n") || Args.HasFlag("--dry-run");
 
             var appId = Config.AppId;
             var baseTerritory = Config.DefaultRegion;
@@ -57,6 +58,18 @@ public class Command_Localize : CommandBase
                     gate.Release();
                 }
             }));
+
+            var lister = new Command_List();
+            lister.Initialize(Auth, Config, Args);
+            var planPath = Args.TryGetOption("--plan", DefaultPlanPath());
+            await WritePlan(pricesSetup, lister, localPercentages, planPath, gate);
+
+            if (dryRun)
+            {
+                Console.WriteLine();
+                Console.WriteLine($"[DRY RUN] nothing was sent to App Store Connect. {pricesSetup.Count} product(s) would be written, every new price is in {planPath}");
+                return;
+            }
 
             await Task.WhenAll(pricesSetup.Select(async setup =>
             {
@@ -198,6 +211,17 @@ public class Command_Localize : CommandBase
 
         await UnroundPrices(priceSetup, grid, anchorByMultiplier, wholePriced, baseTerritory, v);
 
+        foreach (var (territory, basePoint) in byMultiplier[1m])
+        {
+            var multiplier = localPercentages.TryGetValue(territory, out var percentage) ? percentage : 1m;
+
+            if (territory != baseTerritory
+                && multiplier == 1m
+                && priceSetup.CandidatePoints.TryGetValue(territory, out var chosen)
+                && (string?)chosen["id"] == (string?)basePoint["id"])
+                priceSetup.AutoTerritories.Add(territory);
+        }
+
         lock (pricesSetup)
             pricesSetup.Add(priceSetup);
     }
@@ -266,20 +290,96 @@ public class Command_Localize : CommandBase
         }
     }
 
+    private string DefaultPlanPath()
+    {
+        var directory = Path.GetDirectoryName(Path.GetFullPath(Config.ProductDefinitionsFilePath)) ?? ".";
+        return Path.Combine(directory, "localize-plan.csv");
+    }
+
+    private static async Task WritePlan(List<IapPriceSetup> setups, Command_List lister, LocalizedPricesPercentagesConfigs percentages, string path, SemaphoreSlim gate)
+    {
+        var rows = new List<List<string>>();
+
+        await Task.WhenAll(setups.Select(async setup =>
+        {
+            await gate.WaitAsync();
+            try
+            {
+                var current = await lister.GetAllLocalPricesAsync(setup.Iap);
+                var productId = (string?)setup.Iap["attributes"]?["productId"] ?? "";
+
+                var productRows = setup.CandidatePoints.Select(pair =>
+                {
+                    var (territory, point) = pair;
+                    var now = current.TryGetValue(territory, out var data) ? PriceOf(data.PricePoint) : null;
+                    var next = PriceOf(point);
+
+                    return new List<string>
+                    {
+                        productId,
+                        setup.BasePrice.ToString("0.00", CultureInfo.InvariantCulture),
+                        territory,
+                        data?.Currency ?? "",
+                        now?.ToString("0.##", CultureInfo.InvariantCulture) ?? "",
+                        next?.ToString("0.##", CultureInfo.InvariantCulture) ?? "",
+                        now is > 0 && next is not null ? ((next.Value / now.Value - 1) * 100).ToString("0.0", CultureInfo.InvariantCulture) : "",
+                        (percentages.TryGetValue(territory, out var multiplier) ? multiplier : 1m).ToString("0.##", CultureInfo.InvariantCulture),
+                        territory == setup.BaseTerritoryCode ? "base" : setup.AutoTerritories.Contains(territory) ? "auto" : "manual",
+                    };
+                }).ToList();
+
+                lock (rows)
+                    rows.AddRange(productRows);
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }));
+
+        rows.Sort((a, b) => string.CompareOrdinal(a[0] + a[2], b[0] + b[2]));
+
+        await CommandLinesUtils.SaveCsv(path,
+            ["product_id", "base_price", "territory", "currency", "current", "new", "change_percent", "multiplier", "mode"],
+            rows);
+
+        var changed = rows.Count(r => r[4] != r[5]);
+        Console.WriteLine();
+        Console.WriteLine("plan:");
+        Console.WriteLine($"   prices:          {rows.Count} (product x territory)");
+        Console.WriteLine($"   changed:         {changed}");
+        Console.WriteLine($"   left to apple:   {rows.Count(r => r[8] == "auto")} (multiplier 1.0, apple keeps them in line with currency and tax changes)");
+        Console.WriteLine($"   plan file:       {path}");
+    }
+
+    private static decimal? PriceOf(JsonNode? point)
+        => point is null ? null : Command_Restore.PriceOf(point);
+
     public override string Name => "localize";
     public override string Description => "Recalculates prices for all regions based on the default_price column of the product definitions csv and the localized prices template.";
 
     public override void PrintHelp()
     {
-        Console.WriteLine("localize [--products <path-to-product-definitions.csv>] [--localized-template <path-to-localized-template.json>] [--iap <id[,id...]>] [--parallel <n>] [-v] [-l]");
+        Console.WriteLine("localize [--products <path-to-product-definitions.csv>] [--localized-template <path-to-localized-template.json>] [--iap <id[,id...]>] [--parallel <n>] [--plan <path>] [-n|--dry-run] [-v] [-l]");
         Console.WriteLine();
         Console.WriteLine();
 
         Console.WriteLine("description:");
         CommandLinesUtils.PrintDescription(Description);
+        CommandLinesUtils.PrintDescription("Territories whose multiplier is 1.0 are left out of the manual prices: Apple equalizes them from the base price and keeps doing so after every currency or tax change. Only territories with their own multiplier get a manual price.");
+        CommandLinesUtils.PrintDescription("Every run writes the plan (product, territory, current, new, manual or auto) to a csv next to the product definitions csv.");
 
         Console.WriteLine();
         Console.WriteLine("options:");
+
+        CommandLinesUtils.PrintOption(
+            "-n, --dry-run",
+            "Calculate and write the plan csv, send nothing."
+        );
+        CommandLinesUtils.PrintOption(
+            "--plan <path>",
+            "Where the plan csv goes. Default: localize-plan.csv next to the product definitions csv."
+        );
 
         CommandLinesUtils.PrintOption(
             "--products <path>",
