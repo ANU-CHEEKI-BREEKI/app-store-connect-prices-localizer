@@ -805,6 +805,15 @@ App Store Connect knows. An event that already has images keeps them unless `--r
 Then `locales import events --event <id>` adds the other languages and copies these images into them.
 Nothing goes to review here either.
 
+#### Dropping a language from the store page: `remove-locales`
+
+    dotnet run -- remove-locales --locales bn-BD,hi,sl-SI --events             # the plan, nothing deleted
+    dotnet run -- remove-locales --locales bn-BD,hi,sl-SI --events --confirm   # deletes
+
+Deletes the editable version's localization of every named language (App Store Connect drops the App Info's
+name and subtitle together with it) and, with `--events`, the language of every In-App Event. The app's primary
+language is refused. Products and achievements keep their languages: that is `locales prune`.
+
 #### Submitting
 
 Nothing goes to review on its own. You normally import a few times before the text is right, and
