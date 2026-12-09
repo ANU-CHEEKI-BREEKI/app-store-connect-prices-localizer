@@ -6,6 +6,7 @@ var commands = new CommandsCollection()
     new Command_Restore(),
     new Command_ExportIaps(),
     new Command_CreateIaps(),
+    new Command_CreateEvent(),
     new Command_ImportIapScreenshots(),
     new Command_ExportMetadata(),
     new Command_ImportMetadata(),

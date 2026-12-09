@@ -775,6 +775,36 @@ primary language. Videos are not copied. `--no-media` leaves the images alone.
 **Nothing goes to review.** An event is submitted from its own page in App Store Connect, and the import
 never touches that. `--event <id|reference name>` limits both commands to some events.
 
+#### A new In-App Event: `create-event`
+
+    dotnet run -- create-event --spec event.json -n   # validates the spec, prints the plan
+    dotnet run -- create-event --spec event.json      # creates the event, or updates the one with that reference name
+
+The spec is one json object:
+
+    {
+      "referenceName": "v3-conquest-update",
+      "badge": "MAJOR_UPDATE",
+      "deepLink": "myapp://campaign",
+      "purpose": "APPROPRIATE_FOR_ALL_USERS",
+      "priority": "HIGH",
+      "primaryLocale": "en-US",
+      "publishStart": "2026-12-10T00:00:00+02:00",
+      "eventStart": "2026-12-24T00:00:00+02:00",
+      "eventEnd": "2027-01-23T00:00:00+02:00",
+      "territories": "all",
+      "name": "...", "short_description": "...", "long_description": "...",
+      "card": "card-1920x1080.png", "details": "details-1080x1920.png"
+    }
+
+Image paths are relative to the spec. The card is 16:9 and at least 1920x1080, the details page 9:16 and at
+least 1080x1920, both without alpha. Apple's rules are checked before the first write: publishing at most
+14 days before the start, at most 31 days long, the text limits. `"territories": "all"` means every territory
+App Store Connect knows. An event that already has images keeps them unless `--replace-media` is passed.
+
+Then `locales import events --event <id>` adds the other languages and copies these images into them.
+Nothing goes to review here either.
+
 #### Submitting
 
 Nothing goes to review on its own. You normally import a few times before the text is right, and

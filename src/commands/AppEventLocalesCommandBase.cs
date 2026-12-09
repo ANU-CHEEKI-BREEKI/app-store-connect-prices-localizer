@@ -126,4 +126,31 @@ public abstract class AppEventLocalesCommandBase : LocalesCommandBase
             LongDescriptionField => "longDescription",
             _ => throw new ArgumentOutOfRangeException(nameof(field), field, null),
         };
+
+    protected async Task UploadScreenshotAsync(string localizationId, string assetType, string fileName, byte[] bytes)
+    {
+        var created = await Http.PostAsync(
+            "/v1/appEventScreenshots",
+            AscHttp.Body(
+                "appEventScreenshots",
+                new JsonObject { ["appEventLocalization"] = AscHttp.Link("appEventLocalizations", localizationId) },
+                new JsonObject
+                {
+                    ["fileName"] = fileName,
+                    ["fileSize"] = bytes.Length,
+                    ["appEventAssetType"] = assetType,
+                }
+            )
+        );
+
+        var id = (string?)created["data"]?["id"]
+            ?? throw new InvalidOperationException("App Store Connect did not return a screenshot id.");
+
+        await AscUpload.SendAllChunksAsync(created["data"]?["attributes"]?["uploadOperations"], bytes);
+
+        await Http.PatchAsync(
+            $"/v1/appEventScreenshots/{id}",
+            AscHttp.BodyWithAttributes("appEventScreenshots", id, new JsonObject { ["uploaded"] = true })
+        );
+    }
 }
