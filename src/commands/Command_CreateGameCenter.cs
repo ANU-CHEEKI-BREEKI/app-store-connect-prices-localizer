@@ -22,7 +22,7 @@ public class Command_CreateGameCenter : GameCenterCommandBase
 
     public override void PrintHelp()
     {
-        Console.WriteLine("create-game-center [--csv <definitions.csv>] [--texts <texts.csv>] [--slug <slug[,slug...]>] [-n] [-v]");
+        Console.WriteLine("create-game-center [--csv <definitions.csv>] [--texts <texts.csv>] [--slug <slug[,slug...]>] [--update-texts] [-n] [-v]");
         Console.WriteLine();
         Console.WriteLine();
 
@@ -32,7 +32,7 @@ public class Command_CreateGameCenter : GameCenterCommandBase
         CommandLinesUtils.PrintDescription("   for an achievement: points (1..100, at most 1000 in all), hidden (true | false, default false); repeatable is always false;");
         CommandLinesUtils.PrintDescription("   for a leaderboard: score_sort (DESC | ASC, default DESC), score_format (INTEGER, DECIMAL_POINT_1_PLACE, ELAPSED_TIME_SECOND, MONEY_DOLLAR, ...; default INTEGER), submission_type (BEST_SCORE | MOST_RECENT_SCORE, default BEST_SCORE), score_min / score_max (optional, both or neither). A classic leaderboard, no recurrence.");
         CommandLinesUtils.PrintDescription("Texts csv: the 'locales export' shape, a 'Key' column and one column per language named 'English (United States)(en-US)'. Keys '<vendor_id>.name', '.before_earned_description', '.after_earned_description' for an achievement, '<vendor_id>.name' (and optionally '.formatter_suffix', '.formatter_suffix_singular') for a leaderboard. The default language must be filled for every row.");
-        CommandLinesUtils.PrintDescription("Everything is checked before the first write. An item whose vendor id already exists is never changed; only its missing languages are added. So a run that stopped half way is simply run again.");
+        CommandLinesUtils.PrintDescription("Everything is checked before the first write. An item whose vendor id already exists keeps its settings; only its missing languages are added, and with --update-texts the languages it has get the csv's texts where they differ. So a run that stopped half way is simply run again.");
         CommandLinesUtils.PrintDescription("No images: an achievement needs one per language only before it is submitted ('locales import achievement-images', 'locales sync achievement-images'). Submit with 'locales submit --achievements' when ANU says so.");
 
         Console.WriteLine();
@@ -41,6 +41,7 @@ public class Command_CreateGameCenter : GameCenterCommandBase
         CommandLinesUtils.PrintOption("--csv <path>", "The definitions csv. Default './game-center-definitions.csv' next to config.json ('GameCenterDefinitionsFilePath').");
         CommandLinesUtils.PrintOption("--texts <path>", "The texts csv. Default './game-center-translations.csv' next to config.json ('GameCenterTranslationsFilePath').");
         CommandLinesUtils.PrintOption("--slug <slug[,slug...]>", "Only these rows.");
+        CommandLinesUtils.PrintOption("--update-texts", "Also rewrite the texts of languages an existing item already has, where they differ from the texts csv (only the changed fields are sent). On a live achievement or leaderboard the change is live at once, no review.");
         CommandLinesUtils.PrintOption("-n|--dry-run", "Check both csvs against App Store Connect and print the plan, without a single write request.");
         CommandLinesUtils.PrintOption("-v", "Include additional verbose output");
     }
@@ -61,7 +62,21 @@ public class Command_CreateGameCenter : GameCenterCommandBase
         public bool IsAchievement => Kind == AchievementKind;
     }
 
-    private record Existing(string Kind, string Id, string VendorId, int Points, HashSet<string> Locales);
+    private record Existing(string Kind, string Id, string VendorId, int Points, Dictionary<string, JsonNode> Localizations)
+    {
+        public bool Has(string locale) => Localizations.ContainsKey(locale);
+    }
+
+    private record TextChange(string Locale, string LocalizationId, JsonObject Attributes);
+
+    private static readonly Dictionary<string, string> AttributeOf = new()
+    {
+        ["name"] = "name",
+        ["before_earned_description"] = "beforeEarnedDescription",
+        ["after_earned_description"] = "afterEarnedDescription",
+        ["formatter_suffix"] = "formatterSuffix",
+        ["formatter_suffix_singular"] = "formatterSuffixSingular",
+    };
 
     private static readonly string[] AchievementFields = { "name", "before_earned_description", "after_earned_description" };
     private static readonly string[] LeaderboardFields = { "name", "formatter_suffix", "formatter_suffix_singular" };
@@ -71,6 +86,7 @@ public class Command_CreateGameCenter : GameCenterCommandBase
         try
         {
             var verbose = Args.HasFlag("-v");
+            var updateTexts = Args.HasFlag("--update-texts");
             var definitionsPath = Config.GameCenterDefinitionsFilePath;
             var textsPath = Config.GameCenterTranslationsFilePath;
 
@@ -144,7 +160,7 @@ public class Command_CreateGameCenter : GameCenterCommandBase
                 return;
 
             var existing = achievements
-                .Select(a => new Existing(AchievementKind, a.Id, a.VendorIdentifier, (int?)a.Data["attributes"]?["points"] ?? 0, a.Locales.ToHashSet(StringComparer.OrdinalIgnoreCase)))
+                .Select(a => new Existing(AchievementKind, a.Id, a.VendorIdentifier, (int?)a.Data["attributes"]?["points"] ?? 0, ByLocale(a.Localizations.Select(l => l.Node))))
                 .ToList();
 
             existing.AddRange(await GetLeaderboardsAsync(verbose));
@@ -175,12 +191,15 @@ public class Command_CreateGameCenter : GameCenterCommandBase
             {
                 var match = existing.FirstOrDefault(e => e.Kind == d.Kind && e.VendorId == d.VendorId);
                 var wanted = WantedLocales(d, textById);
-                var missing = wanted.Where(l => match is null || !match.Locales.Contains(l)).ToList();
-                return (Definition: d, Match: match, MissingLocales: missing);
+                var missing = wanted.Where(l => match is null || !match.Has(l)).ToList();
+                var changed = updateTexts && match is not null
+                    ? ChangedTexts(match, textById.GetValueOrDefault(d.VendorId) ?? new List<TranslationRow>())
+                    : new List<TextChange>();
+                return (Definition: d, Match: match, MissingLocales: missing, Changed: changed);
             }).ToList();
 
             Console.WriteLine();
-            foreach (var (d, match, missing) in plan)
+            foreach (var (d, match, missing, changed) in plan)
             {
                 var action = match is null ? "create" : "exists";
                 var settings = d.IsAchievement
@@ -188,6 +207,12 @@ public class Command_CreateGameCenter : GameCenterCommandBase
                     : $"{d.ScoreFormat} {d.ScoreSort} {d.SubmissionType}{(d.ScoreMin is null ? "" : $" {d.ScoreMin}..{d.ScoreMax}")}";
                 var languages = missing.Count == 0 ? "all languages there" : $"+ {string.Join(", ", missing)}";
                 Console.WriteLine($"   {action} {d.Kind,-11} {d.VendorId,-22} {d.Slug,-18} {settings}  [{languages}]");
+
+                foreach (var change in changed)
+                {
+                    foreach (var (attribute, value) in change.Attributes)
+                        Console.WriteLine($"          [{change.Locale}] {attribute}: {value}");
+                }
 
                 if (verbose)
                 {
@@ -198,9 +223,10 @@ public class Command_CreateGameCenter : GameCenterCommandBase
 
             var toCreate = plan.Count(p => p.Match is null);
             var localizations = plan.Sum(p => p.MissingLocales.Count);
+            var textChanges = plan.Sum(p => p.Changed.Count);
 
             Console.WriteLine();
-            Console.WriteLine($"{toCreate} to create, {plan.Count - toCreate} already there, {localizations} language(s) to add.");
+            Console.WriteLine($"{toCreate} to create, {plan.Count - toCreate} already there, {localizations} language(s) to add{(updateTexts ? $", {textChanges} language(s) with changed texts" : "")}.");
             Console.WriteLine($"achievement points: {pointsNow} now + {pointsNew} new = {pointsNow + pointsNew} of {MaxPointsInAll}.");
 
             if (DryRun)
@@ -214,8 +240,9 @@ public class Command_CreateGameCenter : GameCenterCommandBase
 
             var created = new List<string>();
             var addedLocales = 0;
+            var updatedLocales = 0;
 
-            foreach (var (d, match, missing) in plan)
+            foreach (var (d, match, missing, changed) in plan)
             {
                 var id = match?.Id;
 
@@ -235,6 +262,14 @@ public class Command_CreateGameCenter : GameCenterCommandBase
                         if (verbose)
                             Console.WriteLine($"      + {locale}");
                     }
+
+                    foreach (var change in changed)
+                    {
+                        var type = d.IsAchievement ? "gameCenterAchievementLocalizations" : "gameCenterLeaderboardLocalizations";
+                        await Http.PatchAsync($"/v1/{type}/{change.LocalizationId}", AscHttp.BodyWithAttributes(type, change.LocalizationId, change.Attributes));
+                        updatedLocales++;
+                        Console.WriteLine($"   updated {d.Kind,-11} {d.VendorId,-22} [{change.Locale}] {string.Join(", ", change.Attributes.Select(a => a.Key))}");
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -250,7 +285,7 @@ public class Command_CreateGameCenter : GameCenterCommandBase
             }
 
             Console.WriteLine();
-            Console.WriteLine($"created {created.Count} item(s), added {addedLocales} language(s). Everything is 'Prepare for Submission', nothing was submitted.");
+            Console.WriteLine($"created {created.Count} item(s), added {addedLocales} language(s), updated the texts of {updatedLocales}. Everything is 'Prepare for Submission', nothing was submitted.");
         }
         catch (Exception ex)
         {
@@ -270,6 +305,36 @@ public class Command_CreateGameCenter : GameCenterCommandBase
             .ToList();
     }
 
+    private static Dictionary<string, JsonNode> ByLocale(IEnumerable<JsonNode> localizations)
+        => localizations
+            .Where(l => !string.IsNullOrEmpty((string?)l["attributes"]?["locale"]))
+            .GroupBy(l => (string)l["attributes"]!["locale"]!, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+    private static List<TextChange> ChangedTexts(Existing match, List<TranslationRow> rows)
+    {
+        var changes = new List<TextChange>();
+
+        foreach (var (locale, node) in match.Localizations)
+        {
+            var attributes = new JsonObject();
+
+            foreach (var row in rows)
+            {
+                if (!AttributeOf.TryGetValue(row.Field, out var attribute) || !row.Values.TryGetValue(locale, out var value))
+                    continue;
+
+                if (!string.Equals((string?)node["attributes"]?[attribute], value, StringComparison.Ordinal))
+                    attributes[attribute] = value;
+            }
+
+            if (attributes.Count > 0)
+                changes.Add(new TextChange(locale, (string?)node["id"] ?? "", attributes));
+        }
+
+        return changes;
+    }
+
     private async Task<List<Existing>> GetLeaderboardsAsync(bool verbose)
     {
         var detail = await Http.GetAsync($"/v1/gameCenterDetails/{GameCenterDetailId}");
@@ -285,12 +350,7 @@ public class Command_CreateGameCenter : GameCenterCommandBase
         {
             var id = (string?)node["id"] ?? "";
             var localizations = await Http.GetPagedAsync($"/v1/gameCenterLeaderboards/{id}/localizations?limit=200");
-            var locales = localizations.Data.OfType<JsonNode>()
-                .Select(l => (string?)l["attributes"]?["locale"] ?? "")
-                .Where(l => l != "")
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-            result.Add(new Existing(LeaderboardKind, id, (string?)node["attributes"]?["vendorIdentifier"] ?? "", 0, locales));
+            result.Add(new Existing(LeaderboardKind, id, (string?)node["attributes"]?["vendorIdentifier"] ?? "", 0, ByLocale(localizations.Data.OfType<JsonNode>())));
         }
 
         Console.WriteLine($"   -> {result.Count} leaderboard(s)");

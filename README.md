@@ -799,7 +799,9 @@ Google tool's `create-games`), so the game code holds one id per item for both s
 
 Both files are checked in full before the first request: vendor id characters, points and their total, unique
 names per language and kind, a text for every required field. An item whose vendor id exists is never changed,
-only its missing languages are added, so a run that stopped half way is run again. Everything stays *Prepare for
+only its missing languages are added, so a run that stopped half way is run again. `--update-texts` also rewrites
+the texts of languages an item already has where they differ from the texts csv (only the changed fields are sent);
+it is the way to rename a leaderboard in every language. On a live item that change is live at once, no review. Everything stays *Prepare for
 Submission*; achievement images are needed only before submitting (`locales import achievement-images`, `locales
 sync achievement-images`), and nothing is submitted here.
 
