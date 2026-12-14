@@ -31,7 +31,7 @@ public class Command_LocalesImportAchievementImages : AchievementImagesCommandBa
         Console.WriteLine("description:");
         CommandLinesUtils.PrintDescription(Description);
         CommandLinesUtils.PrintDescription($"Reads the folder 'locales export achievement-images' writes: one '<vendor_identifier>.png' or '.jpg' per achievement. An achievement with no file keeps its images, a file for a vendor identifier the app does not have is skipped with a warning.");
-        CommandLinesUtils.PrintDescription($"Checked before anything is sent, and the whole run refused on any failure: png or jpeg with the matching extension, exactly {RequiredSize}x{RequiredSize}, RGB, at least {MinPpi} ppi where the file states it, one file per achievement and no two identical images.");
+        CommandLinesUtils.PrintDescription($"Checked before anything is sent, and the whole run refused on any failure: png or jpeg with the matching extension, exactly {RequiredSize}x{RequiredSize}, RGB or RGBA colour (transparency outside the picture is fine), at least {MinPpi} ppi where the file states it, one file per achievement and no two identical images.");
         CommandLinesUtils.PrintDescription("A file is uploaded as '<vendor_identifier>-<hash>.png', so a language whose image already carries that name and size is skipped: re-running after a partial failure sends only what is missing.");
         CommandLinesUtils.PrintDescription("A language of a live achievement shows its new image right away, with no review. Nothing here creates an achievement version or submits anything.");
         CommandLinesUtils.PrintDescription("After the uploads every touched achievement is read back, and a language that does not show the new image is named.");
@@ -69,7 +69,7 @@ public class Command_LocalesImportAchievementImages : AchievementImagesCommandBa
                 return;
             }
 
-            Console.WriteLine($"   -> {images.Count} local image(s), checking: png or jpeg, {RequiredSize}x{RequiredSize}, RGB, at least {MinPpi} ppi, no two alike...");
+            Console.WriteLine($"   -> {images.Count} local image(s), checking: png or jpeg, {RequiredSize}x{RequiredSize}, RGB or RGBA, at least {MinPpi} ppi, no two alike...");
 
             if (!Validate(images))
             {
@@ -196,7 +196,6 @@ public class Command_LocalesImportAchievementImages : AchievementImagesCommandBa
     private bool Validate(List<LocalImage> images)
     {
         var valid = true;
-        var transparent = new List<string>();
 
         foreach (var image in images)
         {
@@ -225,7 +224,7 @@ public class Command_LocalesImportAchievementImages : AchievementImagesCommandBa
 
             if (!info.IsRgb)
             {
-                Console.WriteLine($"[ERROR] {file} is not an RGB image (grayscale or palette), App Store Connect wants RGB.");
+                Console.WriteLine($"[ERROR] {file} is not an RGB or RGBA image (grayscale or palette), App Store Connect wants RGB colour.");
                 valid = false;
             }
 
@@ -234,13 +233,7 @@ public class Command_LocalesImportAchievementImages : AchievementImagesCommandBa
                 Console.WriteLine($"[ERROR] {file} is {ppi:0} ppi, App Store Connect wants at least {MinPpi}.");
                 valid = false;
             }
-
-            if (info.HasAlpha)
-                transparent.Add(file);
         }
-
-        if (transparent.Count > 0)
-            Console.WriteLine($"Warning: {transparent.Count} file(s) have transparency. App Store Connect has taken such images before; flatten them if an upload is refused.");
 
         foreach (var group in images.GroupBy(i => i.Sha256).Where(g => g.Count() > 1))
         {

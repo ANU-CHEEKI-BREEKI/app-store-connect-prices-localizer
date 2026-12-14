@@ -739,9 +739,10 @@ next to the files: which language it came from, the uploaded file name, how many
 The import **replaces the image of every language** of each achievement that has a file:
 
 - every file is checked before anything is sent, and one bad file refuses the whole run: png or jpeg with
-  the matching extension, exactly **1024x1024**, **RGB**, at least **72 ppi** where the file states it, one
-  file per achievement and **no two identical images**. Transparency is allowed with a warning - App Store
-  Connect has accepted transparent pngs before
+  the matching extension, exactly **1024x1024**, **RGB or RGBA** colour (grayscale and palette pngs are
+  refused), at least **72 ppi** where the file states it, one file per achievement and **no two identical
+  images**. Transparency is fine: a round medallion with transparent corners is accepted and shown as is
+  (Titan Souls' live achievement images are such RGBA pngs)
 - a language holds one image, and creating a second one answers `409`, so the old image is deleted first.
   The first `409` of a run proves it, after that every language is delete-then-upload
 - a file goes up as `<vendor_identifier>-<hash>.png`, so a language that already carries that name and
