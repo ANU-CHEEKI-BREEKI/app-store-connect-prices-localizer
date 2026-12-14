@@ -775,6 +775,34 @@ primary language. Videos are not copied. `--no-media` leaves the images alone.
 **Nothing goes to review.** An event is submitted from its own page in App Store Connect, and the import
 never touches that. `--event <id|reference name>` limits both commands to some events.
 
+#### New Game Center achievements and leaderboards: `create-game-center`
+
+    dotnet run -- create-game-center -n                  # check both csvs against App Store Connect, print the plan
+    dotnet run -- create-game-center                     # create what is missing, with every language in the texts csv
+    dotnet run -- create-game-center --slug a,b          # only these rows
+
+Two files next to `config.json`:
+
+- `game-center-definitions.csv`: `slug` (becomes the reference name), `kind` (`achievement` | `leaderboard`),
+  `vendor_id` (the id the game reports), and for an achievement `points` (1..100, at most 1000 in all) and
+  `hidden` (`true` hides it until earned; repeatable is always false); for a leaderboard `score_sort` (`DESC` |
+  `ASC`), `score_format` (`INTEGER`, `DECIMAL_POINT_1_PLACE`, `ELAPSED_TIME_SECOND`, `MONEY_DOLLAR`, ...),
+  `submission_type` (`BEST_SCORE` | `MOST_RECENT_SCORE`) and optionally `score_min` + `score_max`. A classic
+  leaderboard, no recurrence.
+- `game-center-translations.csv`: the usual `locales` shape. Keys `<vendor_id>.name`,
+  `.before_earned_description`, `.after_earned_description` for an achievement, `<vendor_id>.name` (and
+  optionally `.formatter_suffix`, `.formatter_suffix_singular`) for a leaderboard. The default language must be
+  there for every row.
+
+A game that also ships on Google Play can take the Play Games ids as vendor ids (create on Play first, see the
+Google tool's `create-games`), so the game code holds one id per item for both stores.
+
+Both files are checked in full before the first request: vendor id characters, points and their total, unique
+names per language and kind, a text for every required field. An item whose vendor id exists is never changed,
+only its missing languages are added, so a run that stopped half way is run again. Everything stays *Prepare for
+Submission*; achievement images are needed only before submitting (`locales import achievement-images`, `locales
+sync achievement-images`), and nothing is submitted here.
+
 #### A new In-App Event: `create-event`
 
     dotnet run -- create-event --spec event.json -n   # validates the spec, prints the plan

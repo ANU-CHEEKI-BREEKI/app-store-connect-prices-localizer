@@ -7,6 +7,7 @@ var commands = new CommandsCollection()
     new Command_ExportIaps(),
     new Command_CreateIaps(),
     new Command_CreateEvent(),
+    new Command_CreateGameCenter(),
     new Command_RemoveLocales(),
     new Command_ImportIapScreenshots(),
     new Command_ExportMetadata(),
@@ -105,6 +106,8 @@ config.LocalizedPricesTemplateFilePath = Path.Combine(configDirectory, config.Lo
 config.ProductDefinitionsFilePath = Path.Combine(configDirectory, config.ProductDefinitionsFilePath);
 config.AchievementTranslationsFilePath = Path.Combine(configDirectory, config.AchievementTranslationsFilePath);
 config.IapTranslationsFilePath = Path.Combine(configDirectory, config.IapTranslationsFilePath);
+config.GameCenterDefinitionsFilePath = Path.Combine(configDirectory, config.GameCenterDefinitionsFilePath);
+config.GameCenterTranslationsFilePath = Path.Combine(configDirectory, config.GameCenterTranslationsFilePath);
 
 // an unset metadata path has to stay unset, so the command can fall back to the config directory itself
 if (!string.IsNullOrWhiteSpace(config.AppMetadataFilePath))
@@ -121,6 +124,8 @@ config.AppMetadataFilePath = args.TryGetOption("--metadata", config.AppMetadataF
 // one flag for both, the subcommand decides which of them it is about
 config.AchievementTranslationsFilePath = args.TryGetOption("--csv", config.AchievementTranslationsFilePath);
 config.IapTranslationsFilePath = args.TryGetOption("--csv", config.IapTranslationsFilePath);
+config.GameCenterDefinitionsFilePath = args.TryGetOption("--csv", config.GameCenterDefinitionsFilePath);
+config.GameCenterTranslationsFilePath = args.TryGetOption("--texts", config.GameCenterTranslationsFilePath);
 
 config.DefaultRegion = args.TryGetOption("--region", config.DefaultRegion);
 config.DefaultLocale = args.TryGetOption("--locale", config.DefaultLocale);

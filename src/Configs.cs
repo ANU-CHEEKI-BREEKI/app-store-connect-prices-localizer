@@ -26,6 +26,10 @@ public class Config
     /// <summary>csv with the In-App Purchase texts, one row per key and one column per language</summary>
     public string IapTranslationsFilePath { get; set; } = "./iap-translations.csv";
 
+    public string GameCenterDefinitionsFilePath { get; set; } = "./game-center-definitions.csv";
+
+    public string GameCenterTranslationsFilePath { get; set; } = "./game-center-translations.csv";
+
     /// <summary>
     /// locale codes of the source/original languages used for translation (e.g. ["en-US", "uk"]).
     /// export-metadata places these columns first in the csv so translators see the originals on the left
