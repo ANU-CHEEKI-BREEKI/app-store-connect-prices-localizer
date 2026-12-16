@@ -24,7 +24,7 @@ public class Command_LocalesSubmit : GameCenterCommandBase
 
     public override void PrintHelp()
     {
-        Console.WriteLine("locales submit [--iaps] [--texts] [--achievements] [--achievement <id[,id...]>] [--app] [--iap <id[,id...]>] [-n] [-v]");
+        Console.WriteLine("locales submit [--iaps] [--texts] [--achievements] [--achievement <id[,id...]>] [--leaderboards] [--app] [--iap <id[,id...]>] [-n] [-v]");
         Console.WriteLine();
         Console.WriteLine();
 
@@ -42,6 +42,7 @@ public class Command_LocalesSubmit : GameCenterCommandBase
         CommandLinesUtils.PrintOption("--iaps", "Submit the In-App Purchases only.");
         CommandLinesUtils.PrintOption("--texts", "Also submit approved products that have a language still in 'Prepare for Submission'. The api does not report those languages as submitted afterwards, so run this once.");
         CommandLinesUtils.PrintOption("--achievements", "Add the Game Center achievements to the review submission only.");
+        CommandLinesUtils.PrintOption("--leaderboards", "Add the Game Center leaderboards in 'Prepare for Submission' to the review submission only, the same way as the achievements: not submitted.");
         CommandLinesUtils.PrintOption("--achievement <id[,id...]>", "Live achievements to make a new version of, by vendor identifier, so that version goes into the submission. Rarely needed: a language added to a live achievement is live at once, without review.");
         CommandLinesUtils.PrintOption("--app", "Submit the app store version only.");
         CommandLinesUtils.PrintOption(CommandLinesUtils.IapOptionName, CommandLinesUtils.IapOptionDescription);
@@ -53,11 +54,12 @@ public class Command_LocalesSubmit : GameCenterCommandBase
     {
         var wantIaps = Args.HasFlag("--iaps");
         var wantAchievements = Args.HasFlag("--achievements");
+        var wantLeaderboards = Args.HasFlag("--leaderboards");
         var wantApp = Args.HasFlag("--app");
 
-        // no flag means all three, which is what "submit everything" reads like
-        if (!wantIaps && !wantAchievements && !wantApp)
-            wantIaps = wantAchievements = wantApp = true;
+        // no flag means all of them, which is what "submit everything" reads like
+        if (!wantIaps && !wantAchievements && !wantLeaderboards && !wantApp)
+            wantIaps = wantAchievements = wantLeaderboards = wantApp = true;
 
         try
         {
@@ -75,6 +77,9 @@ public class Command_LocalesSubmit : GameCenterCommandBase
 
             if (wantAchievements)
                 await AddAchievementsToSubmissionAsync();
+
+            if (wantLeaderboards)
+                await AddLeaderboardsToSubmissionAsync();
 
             if (wantApp)
                 await SubmitVersionAsync();
@@ -297,31 +302,7 @@ public class Command_LocalesSubmit : GameCenterCommandBase
         if (toAdd.Count == 0)
             return;
 
-        var platform = Args.TryGetOption("--platform", "IOS").ToUpperInvariant();
-
-        // a submission that was never submitted has no submittedDate, and the generated client
-        // choked on that, so the draft is looked up and made by hand
-        var submissions = await Http.GetAsync($"/v1/reviewSubmissions?filter[app]={Config.AppId}&filter[platform]={platform}&filter[state]=READY_FOR_REVIEW&limit=50");
-        var openId = (string?)(submissions["data"] as JsonArray)?.FirstOrDefault()?["id"];
-
-        Console.WriteLine(openId is null
-            ? "      [NEW]  review submission"
-            : $"      [ADD]  to the open review submission {openId}");
-
-        if (DryRun)
-            return;
-
-        var submissionId = openId;
-
-        if (submissionId is null)
-        {
-            var created = await Http.PostAsync("/v1/reviewSubmissions", AscHttp.Body(
-                "reviewSubmissions",
-                new JsonObject { ["app"] = AscHttp.Link("apps", Config.AppId) },
-                new JsonObject { ["platform"] = platform }
-            ));
-            submissionId = (string?)created["data"]?["id"];
-        }
+        var submissionId = await DraftSubmissionAsync();
 
         if (string.IsNullOrWhiteSpace(submissionId))
             return;
@@ -362,6 +343,133 @@ public class Command_LocalesSubmit : GameCenterCommandBase
         }
 
         Console.WriteLine($"      {added} achievement(s) added to review submission {submissionId}, {failed} failed.");
+        Console.WriteLine("      not submitted: open App Review in App Store Connect, check the list and press Submit.");
+    }
+
+    /// <summary>
+    /// The open review submission items are added to, made when there is none. null on a dry run:
+    /// it only says which one it would be
+    /// </summary>
+    private async Task<string?> DraftSubmissionAsync()
+    {
+        var platform = Args.TryGetOption("--platform", "IOS").ToUpperInvariant();
+
+        // a submission that was never submitted has no submittedDate, and the generated client
+        // choked on that, so the draft is looked up and made by hand
+        var submissions = await Http.GetAsync($"/v1/reviewSubmissions?filter[app]={Config.AppId}&filter[platform]={platform}&filter[state]=READY_FOR_REVIEW&limit=50");
+        var openId = (string?)(submissions["data"] as JsonArray)?.FirstOrDefault()?["id"];
+
+        Console.WriteLine(openId is null
+            ? "      [NEW]  review submission"
+            : $"      [ADD]  to the open review submission {openId}");
+
+        if (DryRun || openId is not null)
+            return DryRun ? null : openId;
+
+        var created = await Http.PostAsync("/v1/reviewSubmissions", AscHttp.Body(
+            "reviewSubmissions",
+            new JsonObject { ["app"] = AscHttp.Link("apps", Config.AppId) },
+            new JsonObject { ["platform"] = platform }
+        ));
+        return (string?)created["data"]?["id"];
+    }
+
+    /// <summary>
+    /// Puts every leaderboard whose latest version is still 'Prepare for Submission' (a new one)
+    /// into the open review submission, without submitting it, like the achievements
+    /// </summary>
+    private async Task AddLeaderboardsToSubmissionAsync()
+    {
+        Console.WriteLine();
+        Console.WriteLine("   -> Game Center leaderboards...");
+
+        JsonNode? detail;
+        try
+        {
+            detail = (await Http.GetAsync($"/v1/apps/{Config.AppId}/gameCenterDetail"))["data"];
+        }
+        catch (AscApiException ex) when (ex.StatusCode == 404)
+        {
+            detail = null;
+        }
+
+        if (detail is null)
+        {
+            Console.WriteLine("      this app has no Game Center configuration.");
+            return;
+        }
+
+        var groupId = (string?)detail["relationships"]?["gameCenterGroup"]?["data"]?["id"];
+        var page = string.IsNullOrWhiteSpace(groupId)
+            ? await Http.GetPagedAsync($"/v1/gameCenterDetails/{(string?)detail["id"]}/gameCenterLeaderboards?limit=200")
+            : await Http.GetPagedAsync($"/v1/gameCenterGroups/{groupId}/gameCenterLeaderboards?limit=200");
+
+        var toAdd = new List<(string VendorId, string VersionId)>();
+        var inDraft = 0;
+        var skipped = 0;
+
+        foreach (var leaderboard in page.Data.OfType<JsonNode>())
+        {
+            var vendorId = (string?)leaderboard["attributes"]?["vendorIdentifier"] ?? "";
+            var versions = await Http.GetAsync($"/v2/gameCenterLeaderboards/{(string?)leaderboard["id"]}/versions?fields[gameCenterLeaderboardVersions]=version,state&limit=50");
+            var latest = (versions["data"] as JsonArray)?
+                .OrderByDescending(v => (int?)v?["attributes"]?["version"] ?? 0)
+                .FirstOrDefault();
+
+            switch ((string?)latest?["attributes"]?["state"] ?? "")
+            {
+                case "PREPARE_FOR_SUBMISSION":
+                    toAdd.Add((vendorId, (string?)latest?["id"] ?? ""));
+                    Console.WriteLine($"      [ADD]  {vendorId}");
+                    break;
+
+                case "READY_FOR_REVIEW":
+                    inDraft++;
+                    break;
+
+                case var state:
+                    skipped++;
+                    if (Verbose)
+                        Console.WriteLine($"      [SKIP] {vendorId} is {state}, nothing new.");
+                    break;
+            }
+        }
+
+        Console.WriteLine($"      {toAdd.Count} to add, {inDraft} already in the submission, {skipped} with nothing new.");
+
+        if (toAdd.Count == 0)
+            return;
+
+        var submissionId = await DraftSubmissionAsync();
+
+        if (string.IsNullOrWhiteSpace(submissionId))
+            return;
+
+        var added = 0;
+        var failed = 0;
+
+        foreach (var (vendorId, versionId) in toAdd)
+        {
+            try
+            {
+                await Http.PostAsync("/v1/reviewSubmissionItems", AscHttp.Body(
+                    "reviewSubmissionItems",
+                    new JsonObject
+                    {
+                        ["reviewSubmission"] = AscHttp.Link("reviewSubmissions", submissionId),
+                        ["gameCenterLeaderboardVersion"] = AscHttp.Link("gameCenterLeaderboardVersions", versionId),
+                    }
+                ));
+                added++;
+            }
+            catch (Exception ex)
+            {
+                PrintApiError($"failed to add {vendorId}", ex);
+                failed++;
+            }
+        }
+
+        Console.WriteLine($"      {added} leaderboard(s) added to review submission {submissionId}, {failed} failed.");
         Console.WriteLine("      not submitted: open App Review in App Store Connect, check the list and press Submit.");
     }
 

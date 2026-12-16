@@ -263,7 +263,7 @@ public class Command_LocalesImportAchievementImages : AchievementImagesCommandBa
 
         return string.Equals((string?)current?["fileName"], image.UploadName, StringComparison.Ordinal)
             && (long?)current?["fileSize"] == image.Bytes.Length
-            && state is not ("AWAITING_UPLOAD" or "FAILED");
+            && state is not ("AWAITING_UPLOAD" or "UPLOAD_COMPLETE" or "FAILED");
     }
 
     private void PrintPlan(List<Planned> plan, int missing)
