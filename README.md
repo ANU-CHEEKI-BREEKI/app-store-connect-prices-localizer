@@ -875,10 +875,12 @@ together:
   Those are added to the open review submission (the console's draft) and **not sent**: press Submit
   in App Review in the console once the list looks right. A version, once made, cannot be deleted -
   only reviewed - so nothing here makes one on its own
+- a new **leaderboard** goes the same way as a new achievement (`--leaderboards`): its version in
+  'Prepare for Submission' is added to the open review submission and **not sent**
 - the **app store version** is added to the open review submission, or to a new one, and that
   submission is then submitted
 
-`--iaps`, `--achievements` and `--app` narrow it down; without any of them all three run.
+`--iaps`, `--achievements`, `--leaderboards` and `--app` narrow it down; without any of them all four run.
 Both imports also take `--submit`, which sends exactly what that run changed.
 
 - 
@@ -913,7 +915,7 @@ Both imports also take `--submit`, which sends exactly what that run changed.
     locales sync achievement-images [--from <locale>] [--overwrite] [-n] [-v]
     locales export achievement-images [--dir <path>] [--from <locale>] [--achievement <id[,id...]>] [-v]
     locales import achievement-images [--dir <path>] [--achievement <id[,id...]>] [--locales <code[,code...]>] [-n] [-v]
-    locales submit [--iaps] [--texts] [--achievements] [--app] [--iap <id[,id...]>] [-n] [-v]
+    locales submit [--iaps] [--texts] [--achievements] [--leaderboards] [--app] [--iap <id[,id...]>] [-n] [-v]
 
 - 
 
