@@ -19,6 +19,8 @@ var commands = new CommandsCollection()
     new Command_ImportScreenshots(),
     new Command_Locales(),
     new Command_CopyUrls(),
+    new Command_CopyAppDetails(),
+    new Command_ListApps(),
     new Command_Config(),
 };
 

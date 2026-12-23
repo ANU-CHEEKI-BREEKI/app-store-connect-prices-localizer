@@ -596,6 +596,25 @@ one *language* to the others, within the same version.
 
 ---
 
+### A new game: its id, and what is the same in every game
+
+`list-apps` prints every app of the account with its id, the number `AppId` and `--app-id` want. Any profile answers the same:
+
+    dotnet run -- list-apps
+
+`copy-app-details` fills a new app from another one: the Privacy Policy, Support and Marketing url (default language only, then
+`copy-urls`), the copyright, and the App Review contact. What the app already has stays, `--overwrite` replaces it. The contact is
+never printed. Read the dry run first: a url with the name of the other game in it must not be copied.
+
+    dotnet run -- copy-app-details --from-app 1234567890 -n
+    dotnet run -- copy-app-details --from-app 1234567890
+
+- 
+
+    copy-app-details --from-app <app id> [--parts urls,copyright,contact] [--overwrite] [--version <x.y.z>] [-n] [-v]
+
+---
+
 ### Everything that is not the store page: `locales`
 
     locales                            # which languages exist where
