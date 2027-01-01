@@ -106,6 +106,10 @@ public class Command_ListHeaders : HeadersCommandBase
 
         var missing = locales.Except(covered).ToList();
         if (missing.Count > 0)
-            Console.WriteLine($"   no header:   {string.Join(", ", missing)}");
+        {
+            var primary = await GetPrimaryLocaleAsync();
+            var shown = covered.Contains(primary) ? $"shown from {primary}:" : "no header:  ";
+            Console.WriteLine($"   {shown} {string.Join(", ", missing)}");
+        }
     }
 }

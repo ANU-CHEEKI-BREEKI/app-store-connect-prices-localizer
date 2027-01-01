@@ -548,18 +548,18 @@ A locale that exists as a folder but not as a localization on the version is ski
 
 ### The header of the product page (iOS 27)
 
-The wide video or picture on top of the product page. It lives in the app's **asset library**: a file is uploaded there once and then *placed* in as many languages as you like.
+The wide video or picture on top of the product page. It lives in the app's **asset library**: a file is uploaded there once and then *placed* on the page. Place it in the **primary language** only: every language without a header of its own shows that one, as with screenshots.
 
     dotnet run -- list-headers                                # what Apple accepts, what the app has, which languages show it
     dotnet run -- import-header header.mp4 --poster 6.72 -n   # check the file, print every request, sent nowhere
-    dotnet run -- import-header header.mp4 --poster 6.72      # upload, wait for Apple, place in every language
+    dotnet run -- import-header header.mp4 --poster 6.72      # upload, wait for Apple, place in the primary language
+    dotnet run -- remove-headers -n                           # take it off every other language
 
     plan:
 
        [UPLOAD] header.mp4, 24.8 MB
        [POSTER] 00:00:06:43
        [PLACE]  en-US        DEFAULT_PROFILE
-       [KEEP]   de-DE        shows old-header.mp4, pass --replace to swap it
 
 - **what a header must be** is read from Apple at every run, never from this tool. In January 2027: a video of 3840x1646, exactly 30 or 60 fps, 5 to 30 seconds, `.mp4` `.m4v` `.mov`, sound not required, or a `.png` of 3840x1646 or 5244x2950 without transparency; up to 500 MB, one per language
 - a file that does not fit is refused before anything is sent. Videos are measured with `ffprobe`, a part of ffmpeg; without it only the type and the size of the file are checked, and the command says so
@@ -575,10 +575,13 @@ The wide video or picture on top of the product page. It lives in the app's **as
 
     import-header <path-to-file> [--poster <seconds|HH:MM:SS:FF>] [--locales <a,b,c>] [--replace] [--name <reference name>] [--version <x.y.z>] [-n] [-v]
 
+    remove-headers [--locales <a,b,c>] [--version <x.y.z>] [-n] [-v]
+
 
     options:
     --poster <time>              Seconds (6.72) or a timecode (00:00:06:43). Default is the frame Apple picks.
-    --locales <a,b,c>            Only these languages. Default is every language of the version.
+    --locales <a,b,c>            These languages, or "all". Default is the primary language
+                                 (remove-headers: every language but the primary one).
     --replace                    Swap the header a language shows now for this one.
     --name <reference name>      The name in the asset library, seen only in App Store Connect. Default is the file name.
     --version <x.y.z>            Place it on this exact app store version instead of the editable one.

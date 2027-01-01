@@ -19,6 +19,7 @@ var commands = new CommandsCollection()
     new Command_ImportScreenshots(),
     new Command_ListHeaders(),
     new Command_ImportHeader(),
+    new Command_RemoveHeaders(),
     new Command_Locales(),
     new Command_CopyUrls(),
     new Command_CopyAppDetails(),

@@ -225,6 +225,14 @@ public abstract class HeadersCommandBase : AppScreenshotsCommandBase
         return perLocale.SelectMany(p => p).ToList();
     }
 
+    protected async Task<string> GetPrimaryLocaleAsync()
+    {
+        var app = await Http.GetAsync($"/v1/apps/{Config.AppId}?fields[apps]=primaryLocale");
+
+        return (string?)app["data"]?["attributes"]?["primaryLocale"]
+            ?? throw new InvalidOperationException("App Store Connect did not say which language of the app is the primary one.");
+    }
+
     protected bool HasAppId()
     {
         if (!string.IsNullOrWhiteSpace(Config.AppId))

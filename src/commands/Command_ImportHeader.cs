@@ -9,7 +9,7 @@ public class Command_ImportHeader : HeadersCommandBase
     private static readonly string[] PosterEditableStates = { "AWAITING_UPLOAD", "UPLOAD_COMPLETE", "COMPLETE", "PREPARE_FOR_SUBMISSION" };
 
     public override string Name => "import-header";
-    public override string Description => "Uploads a video or an image into the app's asset library and places it as the product page header (the wide one on top of the page, iOS 27) in every language of the editable version.";
+    public override string Description => "Uploads a video or an image into the app's asset library and places it as the product page header (the wide one on top of the page, iOS 27) in the primary language of the editable version; the other languages show that one by themselves.";
 
     private bool _isWriting;
 
@@ -36,7 +36,7 @@ public class Command_ImportHeader : HeadersCommandBase
         CommandLinesUtils.PrintOption("<path-to-file>", "The video or the image to upload.");
         CommandLinesUtils.PrintOption("--file <path>", "Same as the positional path argument.");
         CommandLinesUtils.PrintOption("--poster <time>", "The frame shown while the video does not play: seconds (6.72) or a timecode (00:00:06:43, the last part counts frames). Default is the one Apple picks. It belongs to the video, so it is the same in every language.");
-        CommandLinesUtils.PrintOption("--locales <a,b,c>", "Only these languages, comma separated. Default is every language of the version.");
+        CommandLinesUtils.PrintOption("--locales <a,b,c>", "These languages, comma separated, or 'all'. Only for a header that differs by language: default is the primary language, and every language without a header of its own shows that one.");
         CommandLinesUtils.PrintOption("--replace", "Take off the header a language shows now and put this one in its place.");
         CommandLinesUtils.PrintOption("--name <reference name>", "The name in the asset library, seen only in App Store Connect. Default is the file name.");
         CommandLinesUtils.PrintOption("--version <x.y.z>", "Place it on this exact app store version instead of the editable one.");
@@ -83,9 +83,8 @@ public class Command_ImportHeader : HeadersCommandBase
                 return;
             }
 
-            var locales = FilterLocales(target);
-            var requested = ParseList("--locales").Distinct(StringComparer.OrdinalIgnoreCase).Count();
-            if (locales.Count == 0 || (requested > 0 && requested != locales.Count))
+            var locales = await PickLocalesAsync(target);
+            if (locales.Count == 0)
             {
                 Console.WriteLine("[ERROR] nothing was sent, fix --locales.");
                 return;
@@ -152,6 +151,30 @@ public class Command_ImportHeader : HeadersCommandBase
             if (_isWriting && ex is not InvalidOperationException)
                 Console.WriteLine("        once the reason is gone run the same command again, it continues where it stopped.");
         }
+    }
+
+    private async Task<List<string>> PickLocalesAsync(MetadataTarget target)
+    {
+        var requested = ParseList("--locales").Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+        if (requested is ["all"])
+            return target.VersionLocalizations.Select(l => (string?)l["attributes"]?["locale"] ?? "").Where(l => l.Length > 0).Order().ToList();
+
+        if (requested.Count > 0)
+        {
+            var found = FilterLocales(target);
+            return found.Count == requested.Count ? found.ToList() : [];
+        }
+
+        var primary = await GetPrimaryLocaleAsync();
+        if (target.FindVersionLocalization(primary) is null)
+        {
+            Console.WriteLine($"[ERROR] version {target.VersionString} has no page in the primary language {primary}.");
+            return [];
+        }
+
+        Console.WriteLine($"   -> only {primary}, the primary language: the others show its header");
+        return [primary];
     }
 
     private async Task<LocalHeader?> CheckFileAsync(string path, HeaderRules rules)
