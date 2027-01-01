@@ -546,6 +546,49 @@ A locale that exists as a folder but not as a localization on the version is ski
 
 ---
 
+### The header of the product page (iOS 27)
+
+The wide video or picture on top of the product page. It lives in the app's **asset library**: a file is uploaded there once and then *placed* in as many languages as you like.
+
+    dotnet run -- list-headers                                # what Apple accepts, what the app has, which languages show it
+    dotnet run -- import-header header.mp4 --poster 6.72 -n   # check the file, print every request, sent nowhere
+    dotnet run -- import-header header.mp4 --poster 6.72      # upload, wait for Apple, place in every language
+
+    plan:
+
+       [UPLOAD] header.mp4, 24.8 MB
+       [POSTER] 00:00:06:43
+       [PLACE]  en-US        DEFAULT_PROFILE
+       [KEEP]   de-DE        shows old-header.mp4, pass --replace to swap it
+
+- **what a header must be** is read from Apple at every run, never from this tool. In January 2027: a video of 3840x1646, exactly 30 or 60 fps, 5 to 30 seconds, `.mp4` `.m4v` `.mov`, sound not required, or a `.png` of 3840x1646 or 5244x2950 without transparency; up to 500 MB, one per language
+- a file that does not fit is refused before anything is sent. Videos are measured with `ffprobe`, a part of ffmpeg; without it only the type and the size of the file are checked, and the command says so
+- `--poster` is the frame shown while the video does not play. Apple wants a timecode whose last part counts frames, so 6.72 seconds of a 60 fps video is `00:00:06:43`. The command converts seconds with the real frame rate of the file and prints the link to the poster Apple made: open it and check the frame
+- **safe to run again.** A file with the same name and size that is already in the library is used, not uploaded twice; an interrupted upload is finished; a language that already shows the header is left alone
+- a language that shows another header keeps it. With `--replace` the old one is taken off only after Apple has processed the new one, and is put back when the new one is refused. The old file stays in the library
+- writes to the **editable** version only and submits nothing: the header goes to review together with its version
+- the api key needs the role **Admin** or **App Manager**
+
+- 
+
+    list-headers [--version <x.y.z>] [--locales <a,b,c>] [-v]
+
+    import-header <path-to-file> [--poster <seconds|HH:MM:SS:FF>] [--locales <a,b,c>] [--replace] [--name <reference name>] [--version <x.y.z>] [-n] [-v]
+
+
+    options:
+    --poster <time>              Seconds (6.72) or a timecode (00:00:06:43). Default is the frame Apple picks.
+    --locales <a,b,c>            Only these languages. Default is every language of the version.
+    --replace                    Swap the header a language shows now for this one.
+    --name <reference name>      The name in the asset library, seen only in App Store Connect. Default is the file name.
+    --version <x.y.z>            Place it on this exact app store version instead of the editable one.
+    -n                           Dry run: check everything and print every request, without writing.
+    -v                           Include additional verbose output
+
+To try the writing commands without touching the store, point the tool at a server of your own with the environment variable `ASC_BASE_URL`.
+
+---
+
 ### The same three urls, in every language
 
 App Store Connect keeps the **Privacy Policy, Support and Marketing url per language**, and fills in
