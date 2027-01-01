@@ -24,7 +24,7 @@ public class Command_LocalesSubmit : GameCenterCommandBase
 
     public override void PrintHelp()
     {
-        Console.WriteLine("locales submit [--iaps] [--texts] [--achievements] [--achievement <id[,id...]>] [--leaderboards] [--app] [--iap <id[,id...]>] [-n] [-v]");
+        Console.WriteLine("locales submit [--iaps] [--texts] [--achievements] [--achievement <id[,id...]>] [--leaderboards] [--app] [--draft] [--iap <id[,id...]>] [-n] [-v]");
         Console.WriteLine();
         Console.WriteLine();
 
@@ -34,6 +34,7 @@ public class Command_LocalesSubmit : GameCenterCommandBase
         CommandLinesUtils.PrintDescription("In-App Purchases: every product sitting in READY_TO_SUBMIT gets its own submission, and so does an approved product with a language still in 'Prepare for Submission'. A product already waiting for review or in review is left alone, so running this twice is safe.");
         CommandLinesUtils.PrintDescription("Achievements: every achievement with a version in 'Prepare for Submission' (a new one, or one given a new version) is added to the open review submission, or to a new one. That submission is NOT submitted - press Submit in App Review in the console once the list looks right. A language added to a live achievement does not need any of this: it is live the moment it is imported.");
         CommandLinesUtils.PrintDescription("App store version: the editable version is added to the open review submission, or to a new one, and that submission is then submitted.");
+        CommandLinesUtils.PrintDescription("With --draft nothing is sent at all: the In-App Purchases and the app store version are added to the open review submission as well, next to the achievements and leaderboards, and one Submit in the console sends the whole list. The way to go for a new app, whose first products must be reviewed together with its first version.");
         CommandLinesUtils.PrintDescription("Run with -n first. This is the one command here that can not be undone by running it again.");
 
         Console.WriteLine();
@@ -45,6 +46,7 @@ public class Command_LocalesSubmit : GameCenterCommandBase
         CommandLinesUtils.PrintOption("--leaderboards", "Add the Game Center leaderboards in 'Prepare for Submission' to the review submission only, the same way as the achievements: not submitted.");
         CommandLinesUtils.PrintOption("--achievement <id[,id...]>", "Live achievements to make a new version of, by vendor identifier, so that version goes into the submission. Rarely needed: a language added to a live achievement is live at once, without review.");
         CommandLinesUtils.PrintOption("--app", "Submit the app store version only.");
+        CommandLinesUtils.PrintOption("--draft", "Only add to the open review submission, submit nothing. Goes with any of the flags above, or with none of them for everything. Safe to run again: what is already in the submission is skipped.");
         CommandLinesUtils.PrintOption(CommandLinesUtils.IapOptionName, CommandLinesUtils.IapOptionDescription);
         CommandLinesUtils.PrintOption("-n|--dry-run", "Print everything that would be submitted, without sending a single write request.");
         CommandLinesUtils.PrintOption("-v", "Include additional verbose output");
@@ -72,7 +74,9 @@ public class Command_LocalesSubmit : GameCenterCommandBase
             if (DryRun)
                 Console.WriteLine("   -> DRY RUN, nothing will be submitted.");
 
-            if (wantIaps)
+            if (wantIaps && Draft)
+                await AddIapsToSubmissionAsync();
+            else if (wantIaps)
                 await SubmitIapsAsync();
 
             if (wantAchievements)
@@ -89,6 +93,9 @@ public class Command_LocalesSubmit : GameCenterCommandBase
             PrintApiError("failed to submit for review", ex);
         }
     }
+
+    /// <summary>everything goes into the open review submission and nothing is sent</summary>
+    private bool Draft => Args.HasFlag("--draft");
 
     /// <summary>states in which a product is already on its way, so submitting it again is noise</summary>
     private static readonly string[] AlreadyOnItsWay =
@@ -176,6 +183,98 @@ public class Command_LocalesSubmit : GameCenterCommandBase
         }
 
         await SubmitProductsAsync(Http, ready, DryRun, Verbose);
+    }
+
+    /// <summary>
+    /// Puts every product whose latest version is still 'Prepare for Submission' into the open
+    /// review submission, without submitting it, like the achievements. An inAppPurchaseSubmission
+    /// would send the product at once, and Apple takes the first products of an app only together
+    /// with an app version
+    /// </summary>
+    private async Task AddIapsToSubmissionAsync()
+    {
+        Console.WriteLine();
+        Console.WriteLine("   -> In-App Purchases...");
+
+        var page = await Http.GetPagedAsync($"/v1/apps/{Config.AppId}/inAppPurchasesV2?limit=200");
+        var products = FilterByIap(page.Data, p => (string?)p?["attributes"]?["productId"]);
+
+        var toAdd = new List<(string ProductId, string VersionId)>();
+        var inDraft = 0;
+        var skipped = 0;
+
+        foreach (var product in products)
+        {
+            var productId = (string?)product?["attributes"]?["productId"] ?? "";
+            var productState = (string?)product?["attributes"]?["state"];
+
+            if (productState == "MISSING_METADATA")
+            {
+                skipped++;
+                Console.WriteLine($"      [SKIP] {productId} is {StateName(productState)}, not ready to submit.");
+                continue;
+            }
+
+            var versions = await Http.GetAsync($"/v2/inAppPurchases/{(string?)product?["id"]}/versions?fields[inAppPurchaseVersions]=version,state&limit=50");
+            var latest = (versions["data"] as JsonArray)?
+                .OrderByDescending(v => (int?)v?["attributes"]?["version"] ?? 0)
+                .FirstOrDefault();
+
+            switch ((string?)latest?["attributes"]?["state"] ?? "")
+            {
+                case "PREPARE_FOR_SUBMISSION":
+                    toAdd.Add((productId, (string?)latest?["id"] ?? ""));
+                    Console.WriteLine($"      [ADD]  {productId}");
+                    break;
+
+                case "READY_FOR_REVIEW":
+                    inDraft++;
+                    break;
+
+                case var state:
+                    skipped++;
+                    if (Verbose)
+                        Console.WriteLine($"      [SKIP] {productId} is {state}, nothing new.");
+                    break;
+            }
+        }
+
+        Console.WriteLine($"      {toAdd.Count} to add, {inDraft} already in the submission, {skipped} with nothing new.");
+
+        if (toAdd.Count == 0)
+            return;
+
+        var submissionId = await DraftSubmissionAsync();
+
+        if (string.IsNullOrWhiteSpace(submissionId))
+            return;
+
+        var added = 0;
+        var failed = 0;
+
+        foreach (var (productId, versionId) in toAdd)
+        {
+            try
+            {
+                await Http.PostAsync("/v1/reviewSubmissionItems", AscHttp.Body(
+                    "reviewSubmissionItems",
+                    new JsonObject
+                    {
+                        ["reviewSubmission"] = AscHttp.Link("reviewSubmissions", submissionId),
+                        ["inAppPurchaseVersion"] = AscHttp.Link("inAppPurchaseVersions", versionId),
+                    }
+                ));
+                added++;
+            }
+            catch (Exception ex)
+            {
+                PrintApiError($"failed to add {productId}", ex);
+                failed++;
+            }
+        }
+
+        Console.WriteLine($"      {added} product(s) added to review submission {submissionId}, {failed} failed.");
+        Console.WriteLine("      not submitted: open App Review in App Store Connect, check the list and press Submit.");
     }
 
     /// <summary>
@@ -512,7 +611,7 @@ public class Command_LocalesSubmit : GameCenterCommandBase
         var open = (submissions["data"] as JsonArray ?? new JsonArray())
             .FirstOrDefault(s => (string?)s?["attributes"]?["state"] is { } state && OpenStates.Contains(state));
 
-        if (open is not null && HasVersion(open, versionId))
+        if (open is not null && (HasVersion(open, versionId) || Draft && await HoldsVersionAsync(open, versionId)))
         {
             Console.WriteLine("      already in the open review submission, nothing to add.");
             return;
@@ -540,6 +639,12 @@ public class Command_LocalesSubmit : GameCenterCommandBase
                 }
             ));
 
+            if (Draft)
+            {
+                Console.WriteLine($"      added to review submission {submissionId}, not submitted.");
+                return;
+            }
+
             await Http.PatchAsync($"/v1/reviewSubmissions/{submissionId}", AscHttp.BodyWithAttributes(
                 "reviewSubmissions",
                 submissionId,
@@ -550,7 +655,7 @@ public class Command_LocalesSubmit : GameCenterCommandBase
         }
         catch (Exception ex)
         {
-            PrintApiError("failed to submit the app store version", ex);
+            PrintApiError($"failed to {(Draft ? "add" : "submit")} the app store version", ex);
         }
     }
 
@@ -575,6 +680,15 @@ public class Command_LocalesSubmit : GameCenterCommandBase
 
     private static DateTimeOffset CreatedDate(JsonNode? version)
         => DateTimeOffset.TryParse((string?)version?["attributes"]?["createdDate"], out var date) ? date : DateTimeOffset.MinValue;
+
+    /// <summary>an item has an id of its own, the version behind it is only in the items' own list</summary>
+    private async Task<bool> HoldsVersionAsync(JsonNode submission, string versionId)
+    {
+        var items = await Http.GetAsync($"/v1/reviewSubmissions/{(string?)submission["id"]}/items?include=appStoreVersion&limit=200");
+
+        return (items["data"] as JsonArray)?
+            .Any(i => (string?)i?["relationships"]?["appStoreVersion"]?["data"]?["id"] == versionId) == true;
+    }
 
     private static bool HasVersion(JsonNode submission, string versionId)
         => (submission["relationships"]?["items"]?["data"] as JsonArray)?
