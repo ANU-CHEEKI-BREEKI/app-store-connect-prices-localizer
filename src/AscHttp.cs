@@ -47,7 +47,8 @@ public class AscApiException : Exception
 /// </summary>
 public class AscHttp
 {
-    private const string BaseUrl = "https://api.appstoreconnect.apple.com";
+    private static readonly string BaseUrl = Environment.GetEnvironmentVariable("ASC_BASE_URL")
+        ?? "https://api.appstoreconnect.apple.com";
 
     private static readonly HttpClient Client = new() { Timeout = TimeSpan.FromMinutes(2) };
 
